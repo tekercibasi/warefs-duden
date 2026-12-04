@@ -30,7 +30,7 @@ SSL is handled in the NPM UI as requested. Repo: `https://github.com/tekercibasi
 ![Frontend-Vorschau](web/src/img/frontend.png)
 
 ## How it works (Kurzfassung)
-- **Login:** `ADMIN_PASSWORD` schützt KI, Editieren und Löschen.
+- **Login:** `ADMIN_PASSWORD` schützt KI, Editieren und Löschen. Nach dem Login vergibt die API ein zufälliges Session-Token (12 h gültig, nur im Speicher; ein Neustart meldet ab). Das Cookie ist standardmäßig `Secure`; für lokale Entwicklung ohne HTTPS `COOKIE_SECURE=false` setzen.
 - **Rechtschreibung/Lemmatisierung:** GPT‑4o liefert `{corrected, suggestions, lemma, partOfSpeech, article}`. Wortarten (auch mehrfach möglich): noun, verb, adjective, adverb, interjection, particle, conjunction, preposition, phrase. Vorschläge sind optional; KI-Flow wird nicht blockiert.
 - **KI-Vervollständigung:** OpenAI ergänzt fehlende Felder (Bedeutung, Gebrauch, Synonyme) und respektiert bestehende Inhalte. Prompt zwingt Lemma auf Kleinschreibung (außer Eigennamen/Abkürzungen).
 - **Morphologie-Prefill:** Kommt `partOfSpeech/article` aus der Spellcheck-Antwort, werden Auswahlfelder im Formular vorbefüllt (Nomen + Artikel).

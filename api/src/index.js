@@ -5,6 +5,7 @@ const fs = require("fs");
 const path = require("path");
 const OpenAI = require("openai");
 const cookieParser = require("cookie-parser");
+const crypto = require("crypto");
 const nspell = require("nspell");
 
 const PORT = Number(process.env.PORT || 4000);
@@ -12,6 +13,11 @@ const MONGO_URL = process.env.MONGO_URL;
 const CORS_ORIGIN = process.env.CORS_ORIGIN || "*";
 const OPENAI_API_KEY = process.env.OPENAI_API_KEY;
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
+// Secure cookies are the default; set COOKIE_SECURE=false only for local HTTP development.
+const COOKIE_SECURE = process.env.COOKIE_SECURE !== "false";
+const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+// Random session tokens held in memory; a server restart logs everyone out.
+const sessions = new Map();
 const openai = OPENAI_API_KEY ? new OpenAI({ apiKey: OPENAI_API_KEY }) : null;
 const spellReady = (async () => {
   try {
@@ -27,9 +33,29 @@ const spellReady = (async () => {
   }
 })();
 
+const isAuthenticated = (req) => {
+  const token = req.cookies?.duden_auth;
+  if (typeof token !== "string" || !sessions.has(token)) {
+    return false;
+  }
+  if (sessions.get(token) < Date.now()) {
+    sessions.delete(token);
+    return false;
+  }
+  return true;
+};
+
+const passwordMatches = (candidate) => {
+  if (typeof candidate !== "string" || !ADMIN_PASSWORD) {
+    return false;
+  }
+  const a = crypto.createHash("sha256").update(candidate).digest();
+  const b = crypto.createHash("sha256").update(ADMIN_PASSWORD).digest();
+  return crypto.timingSafeEqual(a, b);
+};
+
 const requireAuth = (req, res, next) => {
-  const authCookie = req.cookies?.duden_auth;
-  if (authCookie !== "1") {
+  if (!isAuthenticated(req)) {
     res.status(401).json({ error: "unauthorized" });
     return;
   }
@@ -128,25 +154,32 @@ app.get("/api/entries", async (req, res) => {
 
 app.post("/api/auth/login", (req, res) => {
   const { password } = req.body || {};
-  if (!password || password !== ADMIN_PASSWORD) {
+  if (!passwordMatches(password)) {
     res.status(401).json({ error: "unauthorized" });
     return;
   }
-  res.cookie("duden_auth", "1", {
+  const token = crypto.randomBytes(32).toString("hex");
+  sessions.set(token, Date.now() + SESSION_TTL_MS);
+  res.cookie("duden_auth", token, {
     httpOnly: true,
     sameSite: "lax",
-    secure: false
+    secure: COOKIE_SECURE,
+    maxAge: SESSION_TTL_MS
   });
   res.json({ ok: true });
 });
 
 app.post("/api/auth/logout", (req, res) => {
-  res.clearCookie("duden_auth");
+  const token = req.cookies?.duden_auth;
+  if (typeof token === "string") {
+    sessions.delete(token);
+  }
+  res.clearCookie("duden_auth", { httpOnly: true, sameSite: "lax", secure: COOKIE_SECURE });
   res.json({ ok: true });
 });
 
 app.get("/api/auth/status", (req, res) => {
-  res.json({ loggedIn: req.cookies?.duden_auth === "1" });
+  res.json({ loggedIn: isAuthenticated(req) });
 });
 
 app.post("/api/entries/ai-complete", async (req, res) => {
